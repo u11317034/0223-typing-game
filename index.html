@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打字征途：首領戰 (連擊補血版)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500;700&family=Noto+Sans+TC:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #F0F4F8; 
+            --surface: #FFFFFF; 
+            --text-dark: #1E293B; 
+            --text-light: #64748B; 
+            --primary: #4F46E5; 
+            --boss: #E11D48; 
+            --success: #10B981; 
+            --heal: #22C55E;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-dark);
+            font-family: 'Fira Code', 'Noto Sans TC', sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .game-wrapper {
+            width: 90%;
+            max-width: 850px;
+            background: var(--surface);
+            padding: 40px;
+            border-radius: 24px;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+            position: relative;
+        }
+
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            margin-bottom: 30px;
+        }
+
+        .hp-bar-container {
+            width: 200px;
+            height: 12px;
+            background: #E2E8F0;
+            border-radius: 6px;
+            overflow: visible; /* 為了顯示補血特效 */
+            margin-top: 8px;
+            position: relative;
+        }
+
+        .hp-fill {
+            height: 100%;
+            border-radius: 6px;
+            transition: width 0.3s ease, background-color 0.3s;
+        }
+
+        /* 補血閃爍動畫 */
+        .hp-heal-active {
+            animation: heal-flash 0.5s;
+        }
+
+        @keyframes heal-flash {
+            50% { background-color: var(--heal); filter: brightness(1.2); }
+        }
+
+        /* +10 HP 特效 */
+        #heal-popup {
+            position: absolute;
+            right: 0;
+            top: -25px;
+            color: var(--heal);
+            font-weight: bold;
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .float-up {
+            animation: float-up 0.8s ease-out;
+        }
+
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-20px); }
+        }
+
+        .battle-track {
+            height: 80px;
+            background: #F8FAFC;
+            border-radius: 16px;
+            position: relative;
+            margin-bottom: 40px;
+            border: 2px dashed #E2E8F0;
+        }
+
+        #player-sprite {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 40px;
+            transition: left 0.3s;
+            z-index: 5;
+        }
+
+        #boss-sprite {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 50px;
+        }
+
+        .boss-charge {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 4px;
+            background: var(--boss);
+            width: 0%;
+        }
+
+        #target-text {
+            font-size: 2rem;
+            line-height: 1.6;
+            margin-bottom: 25px;
+            color: #94A3B8;
+            word-break: break-all;
+        }
+
+        .char-correct { color: var(--text-dark); font-weight: 700; border-bottom: 3px solid var(--success); }
+        .char-current { background: #DBEAFE; color: var(--primary); }
+        .char-wrong { color: var(--boss); background: #FFE4E6; }
+
+        #input-field {
+            width: 100%;
+            padding: 15px;
+            font-size: 1.5rem;
+            border: 2px solid #E2E8F0;
+            border-radius: 12px;
+            outline: none;
+            color: var(--text-dark);
+        }
+
+        #input-field:focus { border-color: var(--primary); }
+
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+
+        .btn {
+            padding: 12px 30px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translate(0,0); }
+            20% { transform: translate(-5px, 0); }
+            40% { transform: translate(5px, 0); }
+            60% { transform: translate(-5px, 0); }
+            80% { transform: translate(5px, 0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-wrapper">
+    <div class="hud">
+        <div class="stat-box">
+            <span style="color: var(--primary); font-weight: bold;">PLAYER HP</span>
+            <div class="hp-bar-container">
+                <div id="heal-popup">+10 HP</div>
+                <div id="player-hp" class="hp-fill" style="width: 100%; background: var(--success);"></div>
+            </div>
+            <div id="stats" style="margin-top: 10px; font-size: 0.9rem; color: var(--text-light);">WPM: 0 | Combo: 0</div>
+        </div>
+        <div class="stat-box" style="text-align: right;">
+            <span style="color: var(--boss); font-weight: bold;">BOSS HP</span>
+            <div class="hp-bar-container">
+                <div id="boss-hp" class="hp-fill" style="width: 100%; background: var(--boss);"></div>
+            </div>
+            <div id="stage-info" style="margin-top: 10px; font-size: 0.9rem; color: var(--text-light);">STAGE 1</div>
+        </div>
+    </div>
+
+    <div class="battle-track">
+        <div id="player-sprite">🤺</div>
+        <div id="boss-sprite">👹</div>
+        <div id="boss-charge-bar" class="boss-charge"></div>
+    </div>
+
+    <div class="typing-area">
+        <p id="target-text">載入中...</p>
+        <input type="text" id="input-field" placeholder="Ready to fight?" autocomplete="off">
+    </div>
+</div>
+
+<div id="result-screen" class="overlay">
+    <h1 id="result-title"></h1>
+    <div id="result-detail" style="margin: 20px 0; text-align: center;"></div>
+    <button class="btn" onclick="location.reload()">再戰一場</button>
+</div>
+
+<script>
+    const levels = [
+        { t: "Knowledge is power.", boss: "👹", time: 10 },
+        { t: "The best way to predict the future is to invent it.", boss: "👻", time: 12 },
+        { t: "Stay hungry, stay foolish.", boss: "👺", time: 8 },
+        { t: "生活就像騎自行車，為了保持平衡，你必須不斷前進。", boss: "👽", time: 18 },
+        { t: "Success is not final, failure is not fatal: it is the courage to continue that counts.", boss: "🐉", time: 20 }
+    ];
+
+    let currentLevel = 0;
+    let pHP = 100;
+    let bHP = 100;
+    let startTime = null;
+    let errors = 0;
+    let bossTimer = null;
+    let chargePercent = 0;
+    let correctCombo = 0; // 連擊計數器
+
+    const targetEl = document.getElementById('target-text');
+    const inputEl = document.getElementById('input-field');
+    const playerHPBar = document.getElementById('player-hp');
+    const bossHPBar = document.getElementById('boss-hp');
+    const chargeBar = document.getElementById('boss-charge-bar');
+    const playerSprite = document.getElementById('player-sprite');
+    const healPopup = document.getElementById('heal-popup');
+
+    function initLevel() {
+        const level = levels[currentLevel];
+        document.getElementById('boss-sprite').innerText = level.boss;
+        document.getElementById('stage-info').innerText = `STAGE ${currentLevel + 1}`;
+        bHP = 100;
+        chargePercent = 0;
+        correctCombo = 0; 
+        updateBars();
+        
+        targetEl.innerHTML = level.t.split('').map(char => `<span>${char}</span>`).join('');
+        inputEl.value = "";
+        inputEl.focus();
+        startBossAI();
+    }
+
+    function startBossAI() {
+        if (bossTimer) clearInterval(bossTimer);
+        const levelTime = levels[currentLevel].time;
+        bossTimer = setInterval(() => {
+            if (!startTime) return;
+            chargePercent += (100 / (levelTime * 10));
+            chargeBar.style.width = `${chargePercent}%`;
+
+            if (chargePercent >= 100) {
+                takeDamage(15);
+                chargePercent = 0;
+            }
+        }, 100);
+    }
+
+    function takeDamage(amt) {
+        pHP = Math.max(0, pHP - amt);
+        correctCombo = 0; // 受傷也會斷 Combo
+        updateBars();
+        document.querySelector('.game-wrapper').style.animation = "shake 0.3s";
+        setTimeout(() => document.querySelector('.game-wrapper').style.animation = "", 300);
+        if (pHP <= 0) endGame(false);
+    }
+
+    function healPlayer(amt) {
+        if (pHP >= 100) return;
+        pHP = Math.min(100, pHP + amt);
+        updateBars();
+        
+        // 補血特效
+        playerHPBar.classList.add('hp-heal-active');
+        healPopup.classList.add('float-up');
+        setTimeout(() => {
+            playerHPBar.classList.remove('hp-heal-active');
+            healPopup.classList.remove('float-up');
+        }, 800);
+    }
+
+    function updateBars() {
+        playerHPBar.style.width = `${pHP}%`;
+        bossHPBar.style.width = `${bHP}%`;
+        playerHPBar.style.background = pHP < 30 ? "var(--boss)" : "var(--success)";
+    }
+
+    inputEl.addEventListener('input', () => {
+        if (!startTime) startTime = new Date();
+        
+        const chars = targetEl.querySelectorAll('span');
+        const val = inputEl.value.split('');
+        const lastIdx = val.length - 1;
+
+        chars.forEach((span, i) => {
+            if (!val[i]) {
+                span.className = (i === val.length) ? 'char-current' : '';
+            } else if (val[i] === span.innerText) {
+                span.className = 'char-correct';
+            } else {
+                span.className = 'char-wrong';
+            }
+        });
+
+        // 判斷最新輸入的一個字
+        if (val.length > 0) {
+            if (val[lastIdx] === chars[lastIdx].innerText) {
+                // 打對了
+                correctCombo++;
+                if (correctCombo >= 20) {
+                    healPlayer(10);
+                    correctCombo = 0; // 滿 20 字回一次血並重置
+                }
+            } else {
+                // 打錯了
+                correctCombo = 0;
+                errors++;
+            }
+        }
+
+        bHP = 100 - Math.floor((val.length / chars.length) * 100);
+        playerSprite.style.left = `calc(${(val.length / chars.length) * 80}% )`;
+        updateBars();
+        updateHUD();
+
+        if (inputEl.value === targetEl.innerText) {
+            clearInterval(bossTimer);
+            currentLevel++;
+            if (currentLevel < levels.length) {
+                setTimeout(initLevel, 500);
+            } else {
+                endGame(true);
+            }
+        }
+    });
+
+    function updateHUD() {
+        const sec = (new Date() - startTime) / 1000;
+        const wpm = Math.round((inputEl.value.length / 5) / (sec / 60)) || 0;
+        document.getElementById('stats').innerText = `WPM: ${wpm} | Combo: ${correctCombo}`;
+    }
+
+    function endGame(isWin) {
+        clearInterval(bossTimer);
+        const screen = document.getElementById('result-screen');
+        screen.style.display = 'flex';
+        document.getElementById('result-title').innerText = isWin ? "🏆 勇者勝利！" : "💀 戰敗於荒野";
+        document.getElementById('result-detail').innerText = isWin ? "你展現了驚人的打字神技！" : "再練習一下，找回你的連擊手感。";
+    }
+
+    initLevel();
+</script>
+</body>
+</html>
